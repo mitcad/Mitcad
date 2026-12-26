@@ -17,6 +17,7 @@ use mitcad_model::test_support::{block, def, extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
 use mitcad_model::{Document, FeatureStatus};
+use mitcad_model_api::DocumentApi;
 
 fn add(doc: &mut Document<MockKernel>, value: Value) -> FeatureUid {
     doc.add_feature(&def(value), None).unwrap().uid
